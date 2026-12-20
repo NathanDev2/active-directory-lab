@@ -4,7 +4,7 @@ A small Windows domain built in VirtualBox with one domain controller, two domai
 
 This lab builds on my earlier [SOC home lab](https://github.com/NathanDev2/home-lab-soc). I reuse the Wazuh server from that project, so the agents on these domain PCs report to the same server.
 
-> **Screenshot** Architecture diagram (ad_lab_architecture.png)
+<img width="2400" height="1400" alt="ad_lab_architecture" src="https://github.com/user-attachments/assets/d2af5740-260a-44b5-a12e-de1476480278" />
 
 ## What this lab does
 
@@ -44,7 +44,7 @@ Install Windows Server 2022 with Desktop Experience and rename the PC to `DC01`.
 
 In Server Manager, add the **Active Directory Domain Services** role, then promote the server to a new forest named `drewdomain.local`. It restarts when finished.
 
-> **Screenshot** Server promoted to a domain controller
+<img width="1017" height="846" alt="server-promoted-to-dc" src="https://github.com/user-attachments/assets/c8cfa6b8-9879-4174-ad8e-eecc2f5e4a40" />
 
 ### 4. Create OUs and users
 
@@ -102,15 +102,16 @@ Restart the client. The startup script runs before sign-in, installs the agent a
 Get-Service WazuhSvc
 ```
 
-> **Screenshot** PowerShell on CLIENT01 showing Get-Service WazuhSvc as Running
+> <img width="1051" height="992" alt="ps-wazuh-client01" src="https://github.com/user-attachments/assets/8a1d1c72-e9ec-4f91-aa23-0b9ba5c11f33" />
+01 showing Get-Service WazuhSvc as Running
 
 Then open the Wazuh dashboard. Both clients should show as **Active**.
 
-> **Screenshot** Wazuh dashboard showing CLIENT01 as Active
+<img width="1246" height="595" alt="wazuh-db-client01" src="https://github.com/user-attachments/assets/4b60a89f-7493-4006-9872-a5f08f5e3506" />
 
 CLIENT02 was joined last and picked up the agent on its first restart, which confirms the policy works on a brand new PC.
 
-> **Screenshot** Wazuh dashboard showing CLIENT02 as Active
+<img width="1259" height="700" alt="wazuh-db-client02" src="https://github.com/user-attachments/assets/8d737079-f59b-4c88-9d94-2897bfff44be" />
 
 ## Skills practiced
 
