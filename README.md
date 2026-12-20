@@ -121,6 +121,4 @@ CLIENT02 was joined last and picked up the agent on its first restart, which con
 - Automated software deployment with a batch startup script
 - Connecting endpoints to a SIEM, with a batch startup script
 
-## Troubleshooting
 
-Common problems and fixes that can happen and some that I ran into (alot) are in [docs/troubleshooting.md](docs/troubleshooting.md).
