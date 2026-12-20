@@ -1,6 +1,6 @@
 # Active Directory Home Lab
 
-A small Windows domain built in VirtualBox with one domain controller, two domain-joined Windows 11 PCs, and a Group Policy that installs a Wazuh security agent on every PC automatically.
+This project consists of an Active Directory domain running in VirtualBox with one domain controller, two domain-joined Windows 11 PCs, and a Group Policy that installs a Wazuh security agent on every PC automatically.
 
 This lab builds on my earlier [SOC home lab](https://github.com/NathanDev2/home-lab-soc). I reuse the Wazuh server from that project, so the agents on these domain PCs report to the same server.
 
@@ -8,13 +8,13 @@ This lab builds on my earlier [SOC home lab](https://github.com/NathanDev2/home-
 
 ## What this lab does
 
-- Runs a domain (`drewdomain.local`) on Windows Server 2022
-- Organizes users into OUs (Staff > IT, Teachers)
+- Runs a domain on Windows Server 2022
+- Organizes users into OUs 
 - Joins Windows 11 PCs to the domain
-- Pushes software to every PC with Group Policy, with no one touching the PCs
+- Uses Group Policy to push software to every PC automatically, with no manual installation
 - Shows each PC as an active agent in Wazuh
 
-## What you need
+## Lab Specs
 
 | Item | Used here |
 |---|---|
@@ -23,15 +23,15 @@ This lab builds on my earlier [SOC home lab](https://github.com/NathanDev2/home-
 | Client ISO | Windows 11 Enterprise (evaluation) |
 | Wazuh server | Ubuntu at 10.0.0.10 (see the SOC lab) |
 
-## Steps
+## What I did
 
-### 1. Create the DC01 virtual machine
+### 1. Create the Domain Controller virtual machine
 
-Create a VM in VirtualBox with 4 GB RAM, 2 CPUs and a 60 GB disk. Store it in `C:\VMs` (not in a OneDrive folder) and set the network adapter to **Bridged**.
+I created a virtual machine in VirtualBox to act as the domain controller, running Windows Server 2022 with the network adapter set to bridged so it works on my own network"
+### 
+2. Install Windows Server and set a static IP
 
-### 2. Install Windows Server and set a static IP
-
-Install Windows Server 2022 with Desktop Experience and rename the PC to `DC01`. Then set a static IP so it never changes.
+After installing Windows Server 2022, I renamed the PC to be `DC01`, the first domain controller. Afterwards I configured it a static IP, subnet mask, gateway, and set the DNS to the loopback address, so the server uses itself for the DNS.
 
 | Setting | Value |
 |---|---|
@@ -40,15 +40,15 @@ Install Windows Server 2022 with Desktop Experience and rename the PC to `DC01`.
 | Gateway | 10.0.0.1 |
 | Preferred DNS | 127.0.0.1 (the server uses itself) |
 
-### 3. Make it a domain controller
+### 3. Turn the server to a domain controller
 
-In Server Manager, add the **Active Directory Domain Services** role, then promote the server to a new forest named `drewdomain.local`. It restarts when finished.
+In Server Manager, I add the **Active Directory Domain Services** role, then promote the server to a new forest named `drewdomain.local` where the domain is the root of the forest. A restart is required afterwards.
 
 <img width="1017" height="846" alt="server-promoted-to-dc" src="https://github.com/user-attachments/assets/c8cfa6b8-9879-4174-ad8e-eecc2f5e4a40" />
 
 ### 4. Create OUs and users
 
-In Active Directory Users and Computers, create the OU structure and add test users to each OU.
+In Active Directory Users and Computers, I created the OU structure and added a test user to each OU. I only use two clients in this (one per OU). Below shows how it would look for multiple OUs and multiple users.
 
 ```
 drewdomain.local
@@ -66,15 +66,15 @@ drewdomain.local
 
 ### 5. Build the Windows 11 clients
 
-Create two VMs, `CLIENT01` and `CLIENT02`, with 4 GB RAM, 2 CPUs and a bridged adapter. Install Windows 11 Enterprise and create a local `admin` account during setup. Then point each client's DNS at the domain controller (10.0.0.11).
+I created two VMs named `CLIENT01` and `CLIENT02`, each with 4 GB of RAM, 2 CPUs, a 60 GB disk, and a bridged network adapter. After configuring the hardware, I installed Windows 11 Enterprise on both and created a local admin account during setup. Then I pointed each client's DNS at the domain controller, `10.0.0.11`, so they could find the domain.
 
 ### 6. Join the clients to the domain
 
-On each client, go to **Settings > Accounts > Access work or school > Connect > Join this device to a local Active Directory domain**. Enter `drewdomain.local` and sign in with the domain Administrator account. Restart, then sign in as a domain user.
+On each client, I go to **Settings > Accounts > Access work or school > Connect > Join this device to a local Active Directory domain**. I then add the name of the domain name `drewdomain.local` and sign in with the domain Administrator account. Windows then asked for the user account to add (which was configured before hand in the domain controller), so I entered that given domain test user and picked the standard account type. After a restart, I signed in with that domain account.
 
 ### 7. Deploy the Wazuh agent with Group Policy
 
-In Group Policy Management, create a GPO named **Deploy Wazuh Agent**, link it to the domain, and add a computer startup script (**Computer Configuration > Policies > Windows Settings > Scripts > Startup**). Use **Show Files** to put `install-wazuh.bat` in the policy's own Startup folder, then add it to the list.
+In Group Policy Management, I create a GPO named **Deploy Wazuh Agent**, link it to the domain, and add a computer startup script (**Computer Configuration > Policies > Windows Settings > Scripts > Startup**). Use **Show Files** to put `install-wazuh.bat` in the policy's own Startup folder, then add it to the list.
 
 The script uses the install command that the Wazuh dashboard gives you when you add an agent, plus a few additions so it runs from a startup script. The additions are the `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command` wrapper at the start (a `.bat` file runs in cmd, so PowerShell commands need it) and the `| Out-Null` at the end (so the install finishes before the next line runs). A second line then starts the agent service.
 
@@ -116,17 +116,11 @@ CLIENT02 was joined last and picked up the agent on its first restart, which con
 ## Skills practiced
 
 - Building and configuring Windows Server and Active Directory
-- DNS, static addressing and domain joins
-- OUs, users and Group Policy
-- Automated software deployment with startup scripts
-- Troubleshooting with Event Viewer and `gpresult`
-- Connecting endpoints to a SIEM
+- Configuring DNS, static addressing and domain joins
+- Creating OUs, users and Group Policy
+- Automated software deployment with a batch startup script
+- Connecting endpoints to a SIEM, with a batch startup script
 
 ## Troubleshooting
 
-Common problems and fixes are in [docs/troubleshooting.md](docs/troubleshooting.md).
-
-## Next
-
-- Security groups, password policy and account lockout through Group Policy
-- Detection tests in Wazuh (failed logins, lockouts, new accounts, group changes)
+Common problems and fixes that can happen and some that I ran into (alot) are in [docs/troubleshooting.md](docs/troubleshooting.md).
