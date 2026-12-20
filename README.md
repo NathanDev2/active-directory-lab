@@ -1,0 +1,131 @@
+# Active Directory Home Lab
+
+A small Windows domain built in VirtualBox with one domain controller, two domain-joined Windows 11 PCs, and a Group Policy that installs a Wazuh security agent on every PC automatically.
+
+This lab builds on my earlier [SOC home lab](https://github.com/NathanDev2/home-lab-soc). I reuse the Wazuh server from that project, so the agents on these domain PCs report to the same server.
+
+> **Screenshot** Architecture diagram (ad_lab_architecture.png)
+
+## What this lab does
+
+- Runs a domain (`drewdomain.local`) on Windows Server 2022
+- Organizes users into OUs (Staff > IT, Teachers)
+- Joins Windows 11 PCs to the domain
+- Pushes software to every PC with Group Policy, with no one touching the PCs
+- Shows each PC as an active agent in Wazuh
+
+## What you need
+
+| Item | Used here |
+|---|---|
+| Host PC | Windows 11, 32 GB RAM, VirtualBox |
+| Server ISO | Windows Server 2022 Standard (evaluation) |
+| Client ISO | Windows 11 Enterprise (evaluation) |
+| Wazuh server | Ubuntu at 10.0.0.10 (see the SOC lab) |
+
+## Steps
+
+### 1. Create the DC01 virtual machine
+
+Create a VM in VirtualBox with 4 GB RAM, 2 CPUs and a 60 GB disk. Store it in `C:\VMs` (not in a OneDrive folder) and set the network adapter to **Bridged**.
+
+### 2. Install Windows Server and set a static IP
+
+Install Windows Server 2022 with Desktop Experience and rename the PC to `DC01`. Then set a static IP so it never changes.
+
+| Setting | Value |
+|---|---|
+| IP address | 10.0.0.11 |
+| Subnet mask | 255.255.255.0 |
+| Gateway | 10.0.0.1 |
+| Preferred DNS | 127.0.0.1 (the server uses itself) |
+
+### 3. Make it a domain controller
+
+In Server Manager, add the **Active Directory Domain Services** role, then promote the server to a new forest named `drewdomain.local`. It restarts when finished.
+
+> **Screenshot** Server promoted to a domain controller
+
+### 4. Create OUs and users
+
+In Active Directory Users and Computers, create the OU structure and add test users to each OU.
+
+```
+drewdomain.local
+└── Staff
+    ├── IT
+    │   ├── User 1
+    │   ├── User 2
+    │   └── User 3
+    └── Teachers
+        ├── User 4
+        ├── User 5
+        ├── User 6
+        └── ... User N
+```
+
+### 5. Build the Windows 11 clients
+
+Create two VMs, `CLIENT01` and `CLIENT02`, with 4 GB RAM, 2 CPUs and a bridged adapter. Install Windows 11 Enterprise and create a local `admin` account during setup. Then point each client's DNS at the domain controller (10.0.0.11).
+
+### 6. Join the clients to the domain
+
+On each client, go to **Settings > Accounts > Access work or school > Connect > Join this device to a local Active Directory domain**. Enter `drewdomain.local` and sign in with the domain Administrator account. Restart, then sign in as a domain user.
+
+### 7. Deploy the Wazuh agent with Group Policy
+
+In Group Policy Management, create a GPO named **Deploy Wazuh Agent**, link it to the domain, and add a computer startup script (**Computer Configuration > Policies > Windows Settings > Scripts > Startup**). Use **Show Files** to put `install-wazuh.bat` in the policy's own Startup folder, then add it to the list.
+
+The script uses the install command that the Wazuh dashboard gives you when you add an agent, plus a few additions so it runs from a startup script. The additions are the `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command` wrapper at the start (a `.bat` file runs in cmd, so PowerShell commands need it) and the `| Out-Null` at the end (so the install finishes before the next line runs). A second line then starts the agent service.
+
+```bat
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Invoke-WebRequest -Uri https://packages.wazuh.com/4.x/windows/wazuh-agent-4.14.5-1.msi -OutFile $env:tmp\wazuh-agent; msiexec.exe /i $env:tmp\wazuh-agent /q WAZUH_MANAGER='10.0.0.10' | Out-Null"
+NET START Wazuh
+```
+
+Here is what each part does.
+
+| Part | Purpose |
+|---|---|
+| `powershell.exe -Command "..."` | A `.bat` file runs in cmd, so PowerShell commands need this wrapper |
+| `Invoke-WebRequest ... -OutFile` | Downloads the Wazuh installer to the temp folder |
+| `msiexec.exe /i ... /q` | Installs it silently |
+| `WAZUH_MANAGER='10.0.0.10'` | Tells the agent where the Wazuh server is |
+| `\| Out-Null` | Waits for the install to finish before the next line runs |
+| `NET START Wazuh` | Starts the agent service (the installer does not start it) |
+
+### 8. Restart a client and check
+
+Restart the client. The startup script runs before sign-in, installs the agent and starts it. A minute or two later, check the service on the client.
+
+```powershell
+Get-Service WazuhSvc
+```
+
+> **Screenshot** PowerShell on CLIENT01 showing Get-Service WazuhSvc as Running
+
+Then open the Wazuh dashboard. Both clients should show as **Active**.
+
+> **Screenshot** Wazuh dashboard showing CLIENT01 as Active
+
+CLIENT02 was joined last and picked up the agent on its first restart, which confirms the policy works on a brand new PC.
+
+> **Screenshot** Wazuh dashboard showing CLIENT02 as Active
+
+## Skills practiced
+
+- Building and configuring Windows Server and Active Directory
+- DNS, static addressing and domain joins
+- OUs, users and Group Policy
+- Automated software deployment with startup scripts
+- Troubleshooting with Event Viewer and `gpresult`
+- Connecting endpoints to a SIEM
+
+## Troubleshooting
+
+Common problems and fixes are in [docs/troubleshooting.md](docs/troubleshooting.md).
+
+## Next
+
+- Security groups, password policy and account lockout through Group Policy
+- Detection tests in Wazuh (failed logins, lockouts, new accounts, group changes)
